@@ -1,19 +1,25 @@
 package com.example.aiservice.consumer
-
-
 import com.example.aiservice.entities.FileEnrichmentEntity
 import com.example.aiservice.events.FileUploadedEvent
 import com.example.aiservice.repositories.FileEnrichmentRepository
 import com.example.aiservice.services.FileRetrievalService
 import org.slf4j.LoggerFactory
+import org.springframework.ai.chat.client.ChatClient
 import org.springframework.kafka.annotation.KafkaListener
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 
+data class AiResponse(
+    val summary: String,
+    val tags: List<String>,
+    val sensitivity: String // PUBLIC, INTERNAL, CONFIDENTIAL
+)
+
 @Service
-class FileEventConsumer(private val repository: FileEnrichmentRepository,private val fileRetrievalService: FileRetrievalService) {
+class FileEventConsumer(private val repository: FileEnrichmentRepository,private val fileRetrievalService: FileRetrievalService,chatClientBuilder: ChatClient.Builder) {
 
     private val log = LoggerFactory.getLogger(FileEventConsumer::class.java)
-
+    private val chatClient = chatClientBuilder.build()
     //listen the topic
     @KafkaListener(topics = ["\${application.kafka.topic.file-uploaded}"], groupId = "\${spring.kafka.consumer.group-id}")
     fun consume(event: FileUploadedEvent) {
@@ -22,6 +28,14 @@ class FileEventConsumer(private val repository: FileEnrichmentRepository,private
         //we filter only the text file
         if (isTextFile(event.contentType)) {
             log.info("Processing text file: ${event.filename}")
+            
+            // Check if already processed (idempotency)
+            val existing = repository.findByFileId(event.fileId)
+            if (existing.isPresent) {
+                log.info("File ${event.fileId} already processed with status: ${existing.get().processingStatus}. Skipping.")
+                return
+            }
+            
             //here we create an initial entity at pending state and save it in the repository
             val enrichment = FileEnrichmentEntity(
                 fileId = event.fileId,
@@ -37,7 +51,34 @@ class FileEventConsumer(private val repository: FileEnrichmentRepository,private
                 val textContent = String(content)
                 log.info("SUCCESS: Downloaded ${content.size} bytes. Content preview: ${textContent.take(50)}...")
 
-                // TODO: Step 5 - Chiamata a OpenAI/Ollama qui!
+                //here we use the ai logic
+
+                val aiResponse = chatClient.prompt()
+                    .system("""
+                    You are an intelligent document assistant.
+                    Analyze the provided text and output a JSON object containing:
+                    - "summary": a concise summary (3-6 sentences).
+                    - "tags": a list of 5-10 relevant keywords.
+                    - "sensitivity": one of [PUBLIC, INTERNAL, CONFIDENTIAL].
+                    
+                    Return ONLY valid JSON.
+                """.trimIndent())
+                    .user(textContent)
+                    .call()
+                    .entity(AiResponse::class.java)
+
+                log.info("AI Analysis complete: sensitivity=${aiResponse!!.sensitivity}")
+
+                //sending ai metadata to file service
+                fileRetrievalService.sendAiMetadata(
+                    event.fileVersionId.toString(),
+                    aiResponse.summary,
+                    aiResponse.tags
+                )
+
+               //update the status to completed
+                enrichment.processingStatus = "COMPLETED"
+                repository.save(enrichment)
 
             } else {
                 log.error("FAILED to download content for file ${event.fileId}")
@@ -56,6 +97,7 @@ class FileEventConsumer(private val repository: FileEnrichmentRepository,private
         return contentType.startsWith("text/") ||
                 contentType.contains("json") ||
                 contentType.contains("xml") ||
-                contentType.contains("markdown")
+                contentType.contains("markdown") ||
+                contentType.contains("octet-stream") // Accept generic binary that might be text
     }
 }

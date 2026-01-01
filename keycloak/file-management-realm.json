@@ -95,6 +95,14 @@
       "containerId" : "30230eeb-cce8-4497-a6b4-94cd3b4eea67",
       "attributes" : { }
     }, {
+      "id" : "ai-worker-role-uuid-12345",
+      "name" : "AI_WORKER",
+      "description" : "Role for AI service machine-to-machine authentication",
+      "composite" : false,
+      "clientRole" : false,
+      "containerId" : "30230eeb-cce8-4497-a6b4-94cd3b4eea67",
+      "attributes" : { }
+    }, {
       "id" : "02504b7a-2c4b-446f-b9c2-817531035351",
       "name" : "offline_access",
       "description" : "${role_offline-access}",
@@ -496,6 +504,20 @@
     "realmRoles" : [ "default-roles-file-management", "serviceaccount-fileservice" ],
     "notBefore" : 0,
     "groups" : [ ]
+  }, {
+    "id" : "service-account-ai-uuid",
+    "username" : "service-account-ai-processing-service",
+    "emailVerified" : false,
+    "enabled" : true,
+    "createdTimestamp" : 1767298800000,
+    "totp" : false,
+    "serviceAccountClientId" : "ai-processing-service",
+    "credentials" : [ ],
+    "disableableCredentialTypes" : [ ],
+    "requiredActions" : [ ],
+    "realmRoles" : [ "default-roles-file-management", "AI_WORKER" ],
+    "notBefore" : 0,
+    "groups" : [ ]
   } ],
   "scopeMappings" : [ {
     "clientScope" : "offline_access",
@@ -672,6 +694,43 @@
       "oauth2.device.authorization.grant.enabled" : "false",
       "backchannel.logout.revoke.offline.tokens" : "false",
       "dpop.bound.access.tokens" : "false"
+    },
+    "authenticationFlowBindingOverrides" : { },
+    "fullScopeAllowed" : true,
+    "nodeReRegistrationTimeout" : -1,
+    "defaultClientScopes" : [ "web-origins", "service_account", "acr", "profile", "roles", "basic", "email" ],
+    "optionalClientScopes" : [ "address", "phone", "organization", "offline_access", "microprofile-jwt" ]
+  }, {
+    "id" : "ai-processing-client-uuid-lab05",
+    "clientId" : "ai-processing-service",
+    "name" : "AI Processing Service",
+    "description" : "M2M client for AI document enrichment",
+    "rootUrl" : "",
+    "adminUrl" : "",
+    "baseUrl" : "",
+    "surrogateAuthRequired" : false,
+    "enabled" : true,
+    "alwaysDisplayInConsole" : false,
+    "clientAuthenticatorType" : "client-secret",
+    "secret" : "ai-processing-secret-key-lab05",
+    "redirectUris" : [ ],
+    "webOrigins" : [ ],
+    "notBefore" : 0,
+    "bearerOnly" : false,
+    "consentRequired" : false,
+    "standardFlowEnabled" : false,
+    "implicitFlowEnabled" : false,
+    "directAccessGrantsEnabled" : false,
+    "serviceAccountsEnabled" : true,
+    "publicClient" : false,
+    "frontchannelLogout" : false,
+    "protocol" : "openid-connect",
+    "attributes" : {
+      "oidc.ciba.grant.enabled" : "false",
+      "client.secret.creation.time" : "1767298800",
+      "backchannel.logout.session.required" : "false",
+      "oauth2.device.authorization.grant.enabled" : "false",
+      "backchannel.logout.revoke.offline.tokens" : "false"
     },
     "authenticationFlowBindingOverrides" : { },
     "fullScopeAllowed" : true,

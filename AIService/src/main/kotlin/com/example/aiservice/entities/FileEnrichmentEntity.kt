@@ -16,9 +16,9 @@ class FileEnrichmentEntity (
     var id: Long? = null,
 
     @Column(nullable = false, unique = true)
-    var fileId: String, // logic link to fileService
+    var fileId: String = "", // logic link to fileService
     @Column(nullable = false)
-    var fileVersionId: String,
+    var fileVersionId: String = "",
 
     @Column(columnDefinition = "TEXT")
     var summary: String? = null,

@@ -58,11 +58,8 @@ export default function UploadPage() {
         filetype: file.type
       },
       
-      // Chunk size: 5MB per chunk
-      chunkSize: 5 * 1024 * 1024,
-      
       // Retry configuration in caso di errori di rete
-      retryDelays: [0, 1000, 3000, 5000, 10000],
+      retryDelays: [0, 1000, 3000],
       
       // Callback: errore
       onError: (error) => {

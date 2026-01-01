@@ -32,7 +32,7 @@ class WebClientConfig {
     @Bean
     fun webClient(authorizedClientManager: OAuth2AuthorizedClientManager): WebClient {
         val oauth2Client = ServletOAuth2AuthorizedClientExchangeFilterFunction(authorizedClientManager)
-        oauth2Client.setDefaultClientRegistrationId("file-service-client")
+        oauth2Client.setDefaultClientRegistrationId("ai-processing-client")
         return WebClient.builder()
             .apply(oauth2Client.oauth2Configuration())
             .build()

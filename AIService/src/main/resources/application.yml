@@ -33,7 +33,7 @@ spring:
           ai-processing-client:
             provider: keycloak
             client-id: ai-processing-service
-            client-secret: EbXMB6zniZ5cipe0NU66wPMp0AkO2B51
+            client-secret: ai-processing-secret-key-lab05
             authorization-grant-type: client_credentials
             scope: openid
         provider:
@@ -49,15 +49,18 @@ spring:
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
       properties:
         spring.json.trusted.packages: "*"
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: com.example.aiservice.events.FileUploadedEvent
     listener:
       missing-topics-fatal: false
 
   ai:
     openai:
-      api-key: ${OPENAI_API_KEY:sk-dummy-key}
+      api-key: AIzaSyB8eQ-PEIlLMuAp3qkGhsUZlYFwy2nrNMY
+      base-url: https://generativelanguage.googleapis.com/v1beta/openai/
       chat:
         options:
-          model: gpt-3.5-turbo
+          model: gemini-2.5-flash
 
 
 application:
@@ -67,6 +70,7 @@ application:
 
 services:
   file-service:
-    # Se esegui in locale usa localhost:8080.
-    # Se esegui tutto in Docker, usa http://demo:8080 (nome del servizio nel compose)
-    url: http://localhost:8080
+    # AIService deve chiamare direttamente FileService (porta 8082), non attraverso ApiGateway (8080)
+    # Se esegui in locale usa localhost:8082.
+    # Se esegui tutto in Docker, usa http://demo:8082 (nome del servizio nel compose)
+    url: http://localhost:8082
