@@ -1,0 +1,19 @@
+# IDE Files (IntelliJ)
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Gradle Build Files and Cache
+.gradle/
+build/
+**/build/
+!**/build/resources/main/
+
+# System Files
+.DS_Store # macOS
+Thumbs.db # Windows
+
+# Spring Boot
+*.log
+!/.gitignore

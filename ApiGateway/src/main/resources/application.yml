@@ -1,0 +1,70 @@
+server:
+  port: 8080
+  servlet:
+    session:
+      cookie:
+        name: API_GATEWAY_SESSION
+
+spring:
+  application:
+    name: ApiGateway
+  security:
+    oauth2:
+      client:
+        provider:
+          keycloak:
+            issuer-uri: http://localhost:9090/realms/file-management
+            user-name-attribute: preferred_username
+        registration:
+          gateway-client:
+            provider: keycloak
+            client-id: gateway-client
+            client-secret: wCXPWRBmE9wfdj9AYEjPBPGVPmGTuNwL
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope:
+              - openid
+              - profile
+              - email
+
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: files
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/v1/files/**
+              filters:
+                - TokenRelay
+            - id: users
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/v1/users/**
+              filters:
+                - TokenRelay
+            - id: departments
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/v1/departments,/api/v1/departments/**
+              filters:
+                - TokenRelay
+            - id: categories
+              uri: http://localhost:8081
+              predicates:
+                - Path=/api/v1/categories,/api/v1/categories/**
+              filters:
+                - TokenRelay
+            - id: uploads
+              uri: http://localhost:8082
+              predicates:
+                - Path=/api/v1/uploads,/api/v1/uploads/**
+              filters:
+                - TokenRelay
+
+# For local dev: show less noisy logs
+logging:
+  level:
+    org.springframework.security: INFO
+    org.springframework.cloud.gateway: INFO
