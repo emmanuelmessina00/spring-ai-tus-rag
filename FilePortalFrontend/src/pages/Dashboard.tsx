@@ -38,6 +38,7 @@ import {
 import UserInfoCard from '../components/common/UserInfoCard'
 import UserManagement from '../components/UserManagement'
 import CategoryManagement from '../components/CategoryManagement'
+import ChatBot from '../components/ChatBot'
 
 type FileMetadata = {
   id: string
@@ -588,6 +589,14 @@ export default function Dashboard() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* RAG ChatBot Section */}
+      <Box sx={{ mt: 4 }}>
+        <Typography variant="h5" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
+          💬 Ask Questions About Your Last Document Uploaded
+        </Typography>
+        <ChatBot />
+      </Box>
     </Box>
   )
 }

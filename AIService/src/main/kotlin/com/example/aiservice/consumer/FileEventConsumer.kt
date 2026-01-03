@@ -5,6 +5,9 @@ import com.example.aiservice.repositories.FileEnrichmentRepository
 import com.example.aiservice.services.FileRetrievalService
 import org.slf4j.LoggerFactory
 import org.springframework.ai.chat.client.ChatClient
+import org.springframework.ai.document.Document
+import org.springframework.ai.transformer.splitter.TokenTextSplitter
+import org.springframework.ai.vectorstore.VectorStore
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
@@ -16,7 +19,10 @@ data class AiResponse(
 )
 
 @Service
-class FileEventConsumer(private val repository: FileEnrichmentRepository,private val fileRetrievalService: FileRetrievalService,chatClientBuilder: ChatClient.Builder) {
+class FileEventConsumer(private val repository: FileEnrichmentRepository,
+                        private val fileRetrievalService: FileRetrievalService,
+                        chatClientBuilder: ChatClient.Builder,
+                        private val vectorStore: VectorStore) {
 
     private val log = LoggerFactory.getLogger(FileEventConsumer::class.java)
     private val chatClient = chatClientBuilder.build()
@@ -51,8 +57,26 @@ class FileEventConsumer(private val repository: FileEnrichmentRepository,private
                 val textContent = String(content)
                 log.info("SUCCESS: Downloaded ${content.size} bytes. Content preview: ${textContent.take(50)}...")
 
-                //here we use the ai logic
+               //here we implement the RAG logic and save the chunks into the vectorStore
+                log.info("RAG: Chunking and indexing document...")
 
+                // we create the document
+                val doc = Document(textContent, mapOf(
+                    "fileId" to event.fileId,
+                    "fileVersionId" to event.fileVersionId,
+                    "ownerUserId" to event.ownerUserId,
+                    "filename" to event.filename
+                ))
+
+                // slice the document in tokens
+                val splitter = TokenTextSplitter()
+                val chunks = splitter.apply(listOf(doc))
+
+                //saving the vector in vectorstore
+                vectorStore.add(chunks)
+                log.info("RAG: Saved ${chunks.size} chunks to VectorStore.")
+
+                //here we use the ai logic
                 val aiResponse = chatClient.prompt()
                     .system("""
                     You are an intelligent document assistant.

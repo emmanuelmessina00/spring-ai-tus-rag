@@ -63,10 +63,8 @@ class SecurityConfig(
     @Bean
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         // Handler for RP-initiated logout
-        val logoutHandler = OidcClientInitiatedLogoutSuccessHandler(clientRegistrationRepository).apply {
-            setPostLogoutRedirectUri("{baseUrl}/")
-        }
-
+        val logoutHandler = OidcClientInitiatedLogoutSuccessHandler(clientRegistrationRepository)
+        
         return http
             .authorizeHttpRequests {
                 it
@@ -76,7 +74,8 @@ class SecurityConfig(
                         "/actuator/**",
                         "/api/auth/**",
                         "/oauth2/**",
-                        "/login/**"
+                        "/login/**",
+                        "/logout"
                     ).permitAll()
                     
                     // Static resources: allow frontend assets

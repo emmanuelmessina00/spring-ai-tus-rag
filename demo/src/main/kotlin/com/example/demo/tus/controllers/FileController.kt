@@ -2,9 +2,11 @@ package com.example.demo.tus.controllers
 
 import com.example.demo.tus.TusConstants
 import com.example.demo.tus.dto.AiMetadataRequest
+import com.example.demo.tus.dto.ChatRequest
 import com.example.demo.tus.dto.CreationRequest
 import com.example.demo.tus.dto.FileResponse
 import com.example.demo.tus.dto.FileVersionSummary
+import com.example.demo.tus.services.AiProcessingClient
 import com.example.demo.tus.services.FileService
 import com.example.demo.tus.services.FileSharingService
 import io.swagger.v3.oas.annotations.Operation
@@ -34,7 +36,8 @@ import java.util.UUID
 @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('staff','manager','admin')")
 class FileController(
     private val fileService: FileService,
-    private val sharingService: FileSharingService
+    private val sharingService: FileSharingService,
+    private val aiClient: AiProcessingClient
 ) {
 
     @Operation(summary = "List my files (owner)")
@@ -178,5 +181,35 @@ class FileController(
         @RequestBody metadata: AiMetadataRequest
     ) {
         fileService.saveAiMetadata(fileVersionId, metadata)
+    }
+
+    @Operation(summary = "Chat with your documents (RAG)")
+    @PostMapping("/query")
+    fun chatWithDocuments(@RequestBody request: ChatRequest): ResponseEntity<Map<String, String>> {
+        val userId = currentUserId() ?: throw org.springframework.security.access.AccessDeniedException("Auth required")
+
+        val answer = aiClient.askQuestion(
+            question = request.question,
+            userId = userId.toString(),
+            fileIds = request.fileIds
+        )
+
+        return ResponseEntity.ok(mapOf("answer" to answer))
+    }
+
+    //helper with the aim to extract the user id
+    private fun currentUserId(): UUID? {
+        val authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().authentication
+        val principal = authentication?.principal
+
+        if (principal is org.springframework.security.oauth2.jwt.Jwt) {
+            val subject = principal.subject
+            return try {
+                UUID.fromString(subject)
+            } catch (_: Exception) {
+                null
+            }
+        }
+        return null
     }
 }

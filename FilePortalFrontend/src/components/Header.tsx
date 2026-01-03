@@ -14,14 +14,16 @@ export default function Header() {
   const { user, setUser } = useUser()
 
   const onLogout = () => {
-    // Clear local storage
+    // Clear local storage and user state
     localStorage.removeItem('fp_user')
     setUser(null)
     
     // Redirect to gateway logout endpoint
-    // Gateway will handle RP-initiated logout with Keycloak
-    const isViteDev = window.location.port === '5173'
+    // Gateway handles RP-initiated logout with Keycloak
+    const isViteDev = window.location.port === '5173' || window.location.port === '5174'
     const gateway = isViteDev ? 'http://localhost:8080' : ''
+    
+    // Use gateway logout which properly handles Keycloak logout flow
     window.location.href = `${gateway}/logout`
   }
 

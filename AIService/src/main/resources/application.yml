@@ -55,8 +55,14 @@ spring:
       missing-topics-fatal: false
 
   ai:
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        dimensions: 384
+        distance-type: COSINE_DISTANCE
+        index-type: HNSW
     openai:
-      api-key: AIzaSyB8eQ-PEIlLMuAp3qkGhsUZlYFwy2nrNMY
+      api-key: ${GEMINI_API_KEY}
       base-url: https://generativelanguage.googleapis.com/v1beta/openai/
       chat:
         options:
@@ -70,7 +76,11 @@ application:
 
 services:
   file-service:
-    # AIService deve chiamare direttamente FileService (porta 8082), non attraverso ApiGateway (8080)
-    # Se esegui in locale usa localhost:8082.
-    # Se esegui tutto in Docker, usa http://demo:8082 (nome del servizio nel compose)
     url: http://localhost:8082
+
+# MinIO Configuration
+minio:
+  endpoint: http://localhost:9000
+  access-key: minioadmin
+  secret-key: minioadmin
+  bucket: lab02
