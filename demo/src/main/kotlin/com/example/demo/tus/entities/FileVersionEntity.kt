@@ -67,7 +67,13 @@ class FileVersionEntity(
     @ElementCollection
     @CollectionTable(name = "file_version_keywords", joinColumns = [JoinColumn(name = "version_id")])
     @Column(name = "keyword")
-    var keywords: MutableList<String> = mutableListOf()
+    var keywords: MutableList<String> = mutableListOf(),
+
+    @Column(length = 50)
+    var sensitivity: String? = null,
+
+    @Column(name = "ai_processing_status", length = 20)
+    var aiProcessingStatus: String? = null
 )
 {
     override fun equals(other: Any?): Boolean {

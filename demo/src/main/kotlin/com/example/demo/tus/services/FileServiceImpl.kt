@@ -73,7 +73,11 @@ class FileServiceImpl(
         contentType = v.contentType,
         size = v.size,
         checksum = v.checksum,
-        uploadedAt = v.uploadDate
+        uploadedAt = v.uploadDate,
+        summary = v.summary,
+        keywords = v.keywords.toList(),
+        sensitivity = v.sensitivity,
+        aiProcessingStatus = v.aiProcessingStatus
     )
 
     private fun toResponse(f: FileEntity): FileResponse = FileResponse(
@@ -254,6 +258,8 @@ class FileServiceImpl(
         if (metadata.keywords != null) {
             version.keywords = metadata.keywords.toMutableList()
         }
+        version.sensitivity = metadata.sensitivity
+        version.aiProcessingStatus = metadata.aiProcessingStatus ?: "COMPLETED"
 
         // Salva
         versionRepo.save(version)

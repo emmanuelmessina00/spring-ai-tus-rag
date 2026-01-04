@@ -593,7 +593,7 @@ export default function Dashboard() {
       {/* RAG ChatBot Section */}
       <Box sx={{ mt: 4 }}>
         <Typography variant="h5" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-          💬 Ask Questions About Your Last Document Uploaded
+          💬 Ask Questions About Your Documents
         </Typography>
         <ChatBot />
       </Box>

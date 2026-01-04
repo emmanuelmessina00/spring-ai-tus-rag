@@ -42,7 +42,8 @@ class VersioningServiceImpl(
                 filename = upload.filename,
                 objectKey = objectKey,
                 originalObjectKey = objectKey,
-                uploadDate = upload.completedAt ?: Instant.now()
+                uploadDate = upload.completedAt ?: Instant.now(),
+                aiProcessingStatus = "PENDING"
             )
             val savedVersion = versionRepo.save(version)
             file.currentVersion = savedVersion
@@ -87,7 +88,8 @@ class VersioningServiceImpl(
                 filename = upload.filename,
                 objectKey = objectKey,
                 originalObjectKey = objectKey,
-                uploadDate = upload.completedAt ?: Instant.now()
+                uploadDate = upload.completedAt ?: Instant.now(),
+                aiProcessingStatus = "PENDING"
             )
             val savedVersion = versionRepo.save(version)
             // Update file currentVersion pointer

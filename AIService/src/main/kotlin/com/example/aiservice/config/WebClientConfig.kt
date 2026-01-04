@@ -8,6 +8,8 @@ import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.client.web.reactive.function.client.ServletOAuth2AuthorizedClientExchangeFilterFunction
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.http.codec.ClientCodecConfigurer
+import org.springframework.http.codec.multipart.MultipartHttpMessageWriter
 
 // this configuration is to create an internal browser that is usable for retrieve token from keyclock using the secret
 @Configuration
@@ -35,6 +37,9 @@ class WebClientConfig {
         oauth2Client.setDefaultClientRegistrationId("ai-processing-client")
         return WebClient.builder()
             .apply(oauth2Client.oauth2Configuration())
+            .codecs { clientCodecConfigurer: ClientCodecConfigurer ->
+                clientCodecConfigurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024) // 10MB
+            }
             .build()
     }
 }

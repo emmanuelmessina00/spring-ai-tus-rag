@@ -38,7 +38,8 @@ import {
   Visibility,
   Edit,
   CloudDownload,
-  PersonAdd
+  PersonAdd,
+  QuestionAnswer
 } from '@mui/icons-material'
 
 type FileMetadata = {
@@ -58,6 +59,10 @@ type FileMetadata = {
     size: number
     checksum?: string
     uploadedAt: string
+    summary?: string
+    keywords?: string[]
+    sensitivity?: string
+    aiProcessingStatus?: string
   }
 }
 
@@ -98,6 +103,13 @@ export default function FileView() {
 
   // Shares dialog
   const [sharesDialogOpen, setSharesDialogOpen] = useState(false)
+
+  // Chat state
+  const [chatOpen, setChatOpen] = useState(false)
+  const [question, setQuestion] = useState('')
+  const [chatLoading, setChatLoading] = useState(false)
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [chatError, setChatError] = useState<string | null>(null)
 
   useEffect(() => {
     if (id) {
@@ -221,6 +233,29 @@ export default function FileView() {
     }
   }
 
+  const handleAskQuestion = async () => {
+    if (!question.trim() || !id || !user?.sub) return
+
+    setChatLoading(true)
+    setChatError(null)
+    setAnswer(null)
+
+    try {
+      const response = await api.post('/v1/files/query', {
+        question: question.trim(),
+        userId: user.sub,
+        fileIds: [id]
+      })
+
+      setAnswer(response.data.answer || 'No answer received.')
+    } catch (err: any) {
+      console.error('Chat error:', err)
+      setChatError(err.response?.data?.message || err.message || 'Failed to get answer')
+    } finally {
+      setChatLoading(false)
+    }
+  }
+
   const formatFileSize = (bytes?: number) => {
     if (!bytes) return 'Unknown'
     if (bytes < 1024) return bytes + ' B'
@@ -340,6 +375,78 @@ export default function FileView() {
 
             <Divider />
 
+            {/* AI Metadata Section */}
+            {file.currentVersion && (
+              <>
+                <Typography variant="h6" fontWeight="600" gutterBottom>
+                  AI-Generated Metadata
+                </Typography>
+                <Stack spacing={1.5}>
+                  {/* AI Processing Status */}
+                  <Box>
+                    <Typography variant="caption" color="text.secondary">AI Processing Status</Typography>
+                    <Box sx={{ mt: 0.5 }}>
+                      {file.currentVersion.aiProcessingStatus === 'COMPLETED' && (
+                        <Chip label="Completed" size="small" color="success" />
+                      )}
+                      {file.currentVersion.aiProcessingStatus === 'PENDING' && (
+                        <Chip label="Processing..." size="small" color="warning" />
+                      )}
+                      {file.currentVersion.aiProcessingStatus === 'FAILED' && (
+                        <Chip label="Failed" size="small" color="error" />
+                      )}
+                      {!file.currentVersion.aiProcessingStatus && (
+                        <Chip label="Not Processed" size="small" color="default" />
+                      )}
+                    </Box>
+                  </Box>
+
+                  {/* Summary */}
+                  {file.currentVersion.summary && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">Summary</Typography>
+                      <Typography variant="body2" sx={{ mt: 0.5, fontStyle: 'italic' }}>
+                        {file.currentVersion.summary}
+                      </Typography>
+                    </Box>
+                  )}
+
+                  {/* Keywords/Tags */}
+                  {file.currentVersion.keywords && file.currentVersion.keywords.length > 0 && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">Keywords</Typography>
+                      <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 0.5 }}>
+                        {file.currentVersion.keywords.map((keyword, idx) => (
+                          <Chip key={idx} label={keyword} size="small" variant="outlined" />
+                        ))}
+                      </Stack>
+                    </Box>
+                  )}
+
+                  {/* Sensitivity */}
+                  {file.currentVersion.sensitivity && (
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">Sensitivity Level</Typography>
+                      <Box sx={{ mt: 0.5 }}>
+                        <Chip 
+                          label={file.currentVersion.sensitivity}
+                          size="small"
+                          color={
+                            file.currentVersion.sensitivity === 'PUBLIC' ? 'success' :
+                            file.currentVersion.sensitivity === 'INTERNAL' ? 'info' :
+                            file.currentVersion.sensitivity === 'CONFIDENTIAL' ? 'warning' :
+                            'error'
+                          }
+                        />
+                      </Box>
+                    </Box>
+                  )}
+                </Stack>
+              </>
+            )}
+
+            <Divider />
+
             {/* Actions */}
             <Stack direction="row" spacing={2} flexWrap="wrap">
               <Button
@@ -349,6 +456,17 @@ export default function FileView() {
               >
                 Download
               </Button>
+
+              {file.currentVersion?.aiProcessingStatus === 'COMPLETED' && (
+                <Button
+                  variant="outlined"
+                  startIcon={<QuestionAnswer />}
+                  onClick={() => setChatOpen(!chatOpen)}
+                  color={chatOpen ? 'primary' : 'inherit'}
+                >
+                  {chatOpen ? 'Hide Chat' : 'Ask Questions'}
+                </Button>
+              )}
 
               {versions.length > 0 && (
                 <Button
@@ -394,6 +512,56 @@ export default function FileView() {
           </Stack>
         </CardContent>
       </Card>
+
+      {/* Chat Card - Ask Questions about this Document */}
+      {chatOpen && (
+        <Card sx={{ mb: 3 }}>
+          <CardContent>
+            <Typography variant="h6" fontWeight="600" gutterBottom>
+              Ask a Question about this Document
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Use AI to ask questions about the content of this document
+            </Typography>
+
+            <Stack spacing={2}>
+              <TextField
+                fullWidth
+                multiline
+                rows={3}
+                placeholder="What is this document about?"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                disabled={chatLoading}
+              />
+
+              <Button
+                variant="contained"
+                onClick={handleAskQuestion}
+                disabled={!question.trim() || chatLoading}
+                startIcon={<QuestionAnswer />}
+              >
+                {chatLoading ? 'Thinking...' : 'Ask Question'}
+              </Button>
+
+              {chatError && (
+                <Alert severity="error">{chatError}</Alert>
+              )}
+
+              {answer && (
+                <Box sx={{ p: 2, backgroundColor: '#f5f5f5', borderRadius: 1 }}>
+                  <Typography variant="caption" color="text.secondary" fontWeight="bold">
+                    Answer:
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>
+                    {answer}
+                  </Typography>
+                </Box>
+              )}
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Share Dialog */}
       <Dialog open={shareDialogOpen} onClose={() => setShareDialogOpen(false)} maxWidth="sm" fullWidth>

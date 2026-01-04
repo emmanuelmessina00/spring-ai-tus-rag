@@ -97,7 +97,8 @@ class FileEventConsumer(private val repository: FileEnrichmentRepository,
                 fileRetrievalService.sendAiMetadata(
                     event.fileVersionId.toString(),
                     aiResponse.summary,
-                    aiResponse.tags
+                    aiResponse.tags,
+                    aiResponse.sensitivity
                 )
 
                //update the status to completed

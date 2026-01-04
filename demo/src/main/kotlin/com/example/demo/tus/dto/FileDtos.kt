@@ -22,5 +22,9 @@ data class FileVersionSummary(
     val contentType: String?,
     val size: Long,
     val checksum: String?,
-    val uploadedAt: Instant
+    val uploadedAt: Instant,
+    val summary: String? = null,
+    val keywords: List<String>? = null,
+    val sensitivity: String? = null,
+    val aiProcessingStatus: String? = null
 )

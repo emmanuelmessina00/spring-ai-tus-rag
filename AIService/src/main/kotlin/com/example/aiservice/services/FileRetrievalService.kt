@@ -9,7 +9,9 @@ import reactor.core.publisher.Mono
 
 data class AiMetadataRequest(
     val summary: String?,
-    val keywords: List<String>?
+    val keywords: List<String>?,
+    val sensitivity: String?,
+    val aiProcessingStatus: String? = "COMPLETED"
 )
 
 @Service
@@ -35,8 +37,8 @@ class FileRetrievalService(
     }
 
     //This method operate with the file service for send the metadata
-    fun sendAiMetadata(fileVersionId: String, summary: String, keywords: List<String>) {
-        val request = AiMetadataRequest(summary, keywords)
+    fun sendAiMetadata(fileVersionId: String, summary: String, keywords: List<String>, sensitivity: String) {
+        val request = AiMetadataRequest(summary, keywords, sensitivity, "COMPLETED")
 
         log.info("Sending AI metadata for version $fileVersionId to FileService")
 
