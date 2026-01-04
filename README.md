@@ -18,6 +18,16 @@ Index
 - [5) Known limitations](#5-known-limitations)
 - [6) Testing strategy](#6-testing-strategy)
 - [7) Frontend (React + Vite)](#7-frontend-react--vite)
+- [8) Security implementation](#8-security-implementation)
+- [9) Design decisions and technical motivations](#9-design-decisions-and-technical-motivations)
+- [10) Recent enhancements](#10-recent-enhancements)
+  - [10.1 OAuth2 Client Credentials Flow for Inter-Service Communication](#101-oauth2-client-credentials-flow-for-inter-service-communication)
+  - [10.2 Frontend Multi-Document RAG Support](#102-frontend-multi-document-rag-support)
+- [11) Known limitations](#11-known-limitations)
+  - [11.1 File Size Constraints for AI Enrichment](#111-file-size-constraints-for-ai-enrichment)
+  - [11.2 System Resource Requirements](#112-system-resource-requirements)
+  - [11.3 Gemini API Rate Limits](#113-gemini-api-rate-limits)
+- [12) Troubleshooting](#12-troubleshooting)
 
 Note: This lab builds upon Lab04's foundation and adds AI capabilities for document analysis, semantic search, and conversational interfaces.
 
@@ -1134,6 +1144,162 @@ This section addresses the motivations and design choices made during Lab05 impl
 - **Metadata Immutability**: ownerUserId set at ingestion, never updated
 - **Audit Trail**: All metadata changes logged
 
-# 10) Troobleshooting
-## 10.1 Error 429
-This error is due to the limit of request of Gemini 2.5 Flash. The limit has reached, you must attend 1-2 minutes.
+# 10) Recent Enhancements
+
+## 10.1 OAuth2 Client Credentials Flow for Inter-Service Communication
+
+**Implementation**: Added OAuth2 Client Credentials authentication for FileService to AIService communication during RAG queries.
+
+**Why This Was Needed**:
+- RAG queries originate from the frontend through ApiGateway → FileService → AIService
+- FileService needs to call AIService's `/chat` endpoint which requires authentication
+- Previously using unauthenticated RestClient resulted in 401 Unauthorized errors
+
+**Solution Components**:
+
+1. **OAuth2WebClientConfig** (FileService):
+   - Creates ClientRegistrationRepository with Keycloak configuration
+   - Configures OAuth2AuthorizedClientManager with Client Credentials provider
+   - Provides WebClient bean with OAuth2 filter function
+
+   Location: `demo/src/main/kotlin/com/example/demo/config/OAuth2WebClientConfig.kt`
+
+2. **Enhanced AiProcessingClient** (FileService):
+   - Replaced unauthenticated RestClient with OAuth2-enabled WebClient
+   - Automatically obtains and refreshes access tokens using Client Credentials flow
+   - Tokens managed transparently by Spring Security
+
+   Location: `demo/src/main/kotlin/com/example/demo/tus/services/AiProcessingClient.kt`
+
+3. **Dependencies Added**:
+   ```kotlin
+   implementation("org.springframework.boot:spring-boot-starter-oauth2-client")
+   implementation("org.springframework.boot:spring-boot-starter-webflux")
+   ```
+
+**Configuration** (`demo/src/main/resources/application.properties`):
+```properties
+keycloak.client-id=file-service
+keycloak.client-secret=your-client-secret
+keycloak.token-uri=http://localhost:9090/realms/file-management/protocol/openid-connect/token
+```
+
+**Security Flow**:
+1. User makes RAG query through frontend
+2. Frontend → ApiGateway (with user's JWT)
+3. ApiGateway → FileService (token relay)
+4. FileService → AIService:
+   - WebClient requests access token from Keycloak using Client Credentials
+   - Keycloak validates file-service credentials and issues service account token
+   - WebClient adds `Authorization: Bearer <token>` to AIService request
+5. AIService validates token and processes query with user's security context
+
+**Benefits**:
+- Secure machine-to-machine (M2M) authentication
+- Automatic token management (acquisition, refresh, caching)
+- Separation of user authentication from service authentication
+- Follows OAuth2 best practices for microservices
+
+
+## 10.2 Frontend Multi-Document RAG Support
+
+**Enhancement**: Updated frontend to reflect that RAG queries search across all user documents, not just the last uploaded file.
+
+**Changes**:
+- FileView.tsx: Improved display of AI-generated metadata (summary, tags, sensitivity)
+- Better visualization of processing status (PENDING, COMPLETED, FAILED)
+
+**User Experience**:
+- Users can ask questions about any of their uploaded documents
+- System automatically filters by userId for security
+- Optional fileIds parameter allows querying specific documents
+
+
+# 11) Known Limitations
+
+## 11.1 File Size Constraints for AI Enrichment
+
+**Issue**: Large text files may fail during AI enrichment (summary, tags, sensitivity generation) while RAG functionality still works correctly.
+
+**Affected Components**:
+- **AI Enrichment** (summary/tags/sensitivity): Limited to files < 10KB
+- **RAG Pipeline** (chunking/embeddings/vector storage): Works for all file sizes up to memory limits
+
+**Behavior by File Size**:
+
+| File Size | AI Enrichment | RAG (Chunking + Embeddings) | Status |
+|-----------|---------------|------------------------------|---------|
+| < 2KB | ✅ Success | ✅ Success | Optimal |
+| 2-10KB | ⚠️ May fail | ✅ Success | RAG works, metadata may be incomplete |
+| 10-400KB | ❌ Fails | ✅ Success | Only RAG available |
+| > 400KB | ❌ Fails | ❌ OOM | Not recommended |
+
+**Root Cause**:
+1. **JSON Parsing Issue**: Gemini 2.5 Flash LLM responds with natural language instead of structured JSON for long documents
+   - Prompt explicitly requests JSON but model behavior is inconsistent with large inputs
+
+2. **Memory Constraints**: Very large files (>400KB) can cause out-of-memory errors
+   - System tested with 7.6GB total RAM, 1GB available during operation
+   - Processing 400KB file creates 376 chunks consuming excessive memory
+
+**Workarounds Attempted**:
+- ✗ Improved prompt engineering with explicit JSON structure examples
+- ✗ Temperature parameter set to 0.0 (rejected - affects creativity)
+- ✗ Text truncation to 8000 characters (rejected - data loss)
+
+**Current State**:
+- Files remain in PENDING status if enrichment fails
+- RAG functionality continues to work - users can query these documents
+- Vector embeddings and chunks stored successfully in database
+
+**Recommendations**:
+- **Optimal file size**: < 2KB for full functionality
+- **Medium files**: 2-10KB still provide RAG capabilities
+- **Large files**: Split into smaller documents before upload
+- **System requirements**: 8GB+ RAM recommended for production
+
+**Database Evidence**:
+```sql
+-- Small files: COMPLETED status
+fileId: e431151c... (test-document.txt, 1.3KB) → COMPLETED
+fileId: 6c88989a... (lab-overview.txt, 1.5KB) → COMPLETED
+
+-- Large file: PENDING status but RAG works
+fileId: 38c75e7e... (Lab05-full-text.txt, 22.7KB) → PENDING
+  └─ 6 chunks successfully stored in vector_store
+  └─ RAG queries work normally
+  └─ AI enrichment failed (summary/tags/sensitivity missing)
+```
+
+## 11.2 System Resource Requirements
+
+**Memory**: Minimum 8GB RAM recommended
+- PostgreSQL: ~500MB
+- Kafka + Zookeeper: ~1GB
+- Keycloak: ~500MB
+- MinIO: ~200MB
+- 4 Spring Boot services: ~2GB total
+- Embedding model loading: ~500MB
+
+**Storage**: Vector embeddings storage grows with document corpus
+- 384 dimensions × 4 bytes (float32) = ~1.5KB per chunk
+- Average document: 10-15 chunks
+- 1000 documents ≈ 15-22MB vector data
+
+
+## 11.3 Gemini API Rate Limits
+
+**Error 429**: "Resource has been exhausted (e.g. check quota)"
+
+**Cause**: Gemini 2.5 Flash free tier limits:
+- 15 requests per minute
+- 1,000 requests per day
+- Rate limits apply per API key
+
+**Solution**: Wait 1-2 minutes between bursts of requests
+
+**Recommendations**:
+- Implement exponential backoff retry logic
+- Cache LLM responses when possible
+
+# 12) Troubleshooting
