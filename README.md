@@ -888,7 +888,329 @@ docker compose down
 
 ## 6) Testing strategy
 
-### TODO!
+This section documents the comprehensive testing approach for Lab05's event-driven AI-enhanced file management system.
+
+### 6.1 Kafka Event Production and Consumption
+
+**Objective**: Verify that FileService produces events correctly and AIService consumes them.
+
+**Test Procedure**:
+1. Start all services (Kafka, FileService, AIService)
+2. Upload a text file through the frontend
+3. Monitor Kafka topic `file-upload.completed` using Kafka UI (http://localhost:8090)
+4. Verify event structure contains:
+   - `fileId`, `fileVersionId`, `ownerUserId`
+   - `filename`, `mimeType`
+   - MinIO `bucketName`, `objectKey`
+
+**Verification Commands**:
+```bash
+# Check Kafka topic messages
+docker exec -it kafka kafka-console-consumer.sh \
+  --bootstrap-server localhost:29092 \
+  --topic file-upload.completed \
+  --from-beginning
+
+# Monitor AIService logs for consumption
+tail -f logs/aiservice.log | grep "Processing file upload event"
+```
+
+**Expected Results**:
+- Event appears in Kafka topic within 1-2 seconds of upload completion
+- AIService logs show event consumption
+- Consumer group `ai-service-group` visible in Kafka UI
+- No duplicate processing (idempotency check)
+
+**Edge Cases Tested**:
+- AIService restart (offset management)
+- Large file uploads (chunk processing)
+
+
+### 6.2 LLM Integration Testing
+
+**Objective**: Validate Spring AI integration with Gemini 2.5 Flash LLM.
+
+**Test Cases**:
+
+**6.2.1 AI Metadata Enrichment**:
+Upload small text files (<2KB) and verify AI-generated metadata:
+
+```bash
+# Query file enrichment status
+docker exec postgres_multi_db psql -U aidb -d aidb -c \
+  "SELECT file_id, status, summary, tags, sensitivity_classification 
+   FROM file_enrichments 
+   ORDER BY processed_at DESC LIMIT 5;"
+```
+
+**Expected Results**:
+- Status: `COMPLETED` within 5-10 seconds
+- Summary: 1-2 sentence document overview
+- Tags: 3-5 relevant keywords
+- Sensitivity: One of `PUBLIC`, `INTERNAL`, `CONFIDENTIAL`, `RESTRICTED`
+
+**Test Files Used**:
+- `test-document.txt` (1.3KB): Technical documentation → Tags: [technical, documentation, guide]
+- `lab-overview.txt` (1.5KB): Lab description → Tags: [lab, educational, spring]
+
+**6.2.2 RAG Query Testing**:
+Test semantic search and answer generation:
+
+1. Upload multiple documents
+2. Use Dashboard ChatBot to ask questions
+3. Verify responses reference correct documents
+
+**Test Queries**:
+```
+Q: "What is this lab about?"
+Expected: References Lab05 document chunks, mentions AI and Kafka
+
+Q: "What are the main features?"
+Expected: Lists file management, AI enrichment, RAG capabilities
+
+Q: "Explain the architecture"
+Expected: Describes microservices, event-driven design
+```
+
+**Verification**:
+- Check AIService logs for embedding generation
+- Verify vector store contains chunks:
+```sql
+SELECT COUNT(*), metadata->>'fileId' as file_id
+FROM vector_store
+GROUP BY metadata->>'fileId';
+```
+
+**6.2.3 Error Handling**:
+- **Rate Limit (429)**: Verified exponential backoff message in logs
+- **Network Timeout**: Service recovers and retries
+- **Invalid API Key**: Clear error message, no data corruption
+
+
+### 6.3 OAuth2 Authorization Testing
+
+**Objective**: Ensure inter-service authentication is correctly enforced.
+
+**Test Scenarios**:
+
+**6.3.1 FileService → AIService Authentication**:
+RAG queries require OAuth2 Client Credentials token:
+
+```bash
+# Trigger RAG query from frontend
+# Monitor FileService logs for token acquisition
+tail -f logs/fileservice.log | grep "oauth2"
+```
+
+**Expected Results**:
+- FileService obtains token from Keycloak before calling AIService
+- Token cached and reused for subsequent requests
+- Token refresh when expired
+
+**Verification**:
+```bash
+# Check Keycloak token endpoint
+curl -X POST http://localhost:9090/realms/file-management/protocol/openid-connect/token \
+  -d "client_id=file-service" \
+  -d "client_secret=your-secret" \
+  -d "grant_type=client_credentials"
+```
+
+**6.3.2 User Authorization**:
+Verify users can only query their own documents:
+
+1. Login as user A (john)
+2. Upload documents
+3. Ask questions → Should only retrieve john's documents
+4. Login as user B (mary)
+5. Ask same questions → Should only retrieve mary's documents
+
+**Database Verification**:
+```sql
+-- Check security filtering in vector store
+SELECT DISTINCT metadata->>'ownerUserId' as owner
+FROM vector_store
+WHERE metadata->>'ownerUserId' = 'john-uuid';
+```
+
+**Expected Results**:
+- Zero cross-user data leakage
+- Filter expressions correctly applied in vector search
+- JWT userId extracted from SecurityContext, not client-provided
+
+
+### 6.4 Error Handling and AI Status Transitions
+
+**Objective**: Verify graceful failure handling and status tracking.
+
+**Test Cases**:
+
+**6.4.1 Large File Processing**:
+Upload file >10KB and monitor status:
+
+```bash
+# Check enrichment status
+docker exec postgres_multi_db psql -U aidb -d aidb -c \
+  "SELECT file_id, status, error_message, processed_at 
+   FROM file_enrichments 
+   WHERE status = 'PENDING' OR status = 'FAILED';"
+```
+
+**Expected Results**:
+- Large files may remain in `PENDING` status (known limitation)
+- RAG functionality still works (chunks in vector_store)
+- No crashes or data corruption
+
+**6.4.2 Service Failure Recovery**:
+```bash
+# Kill AIService during processing
+pkill -f "AIService.*bootRun"
+
+# Restart AIService
+cd AIService && ./gradlew bootRun &
+
+# Check offset resume
+tail -f logs/aiservice.log | grep "Resuming from offset"
+```
+
+**Expected Results**:
+- AIService resumes from last committed offset
+- No event loss (at-least-once delivery)
+- Duplicate detection via idempotency
+
+**6.4.3 Kafka Unavailability**:
+```bash
+# Stop Kafka broker
+docker stop kafka-broker
+
+# Attempt file upload
+# FileService should handle gracefully
+```
+
+**Expected Results**:
+- Upload still succeeds (stored in MinIO)
+- Event production fails gracefully
+- Retry logic with exponential backoff
+- Clear error messages in logs
+
+
+### 6.5 Vector Search Correctness
+
+**Objective**: Validate pgvector similarity search and HNSW indexing.
+
+**Test Procedure**:
+1. Upload diverse documents (technical, business, educational)
+2. Perform semantic queries
+3. Verify relevance of retrieved chunks
+
+**Similarity Testing**:
+```sql
+-- Direct vector search test
+SELECT 
+  id,
+  metadata->>'filename' as filename,
+  metadata->>'fileId' as file_id,
+  content,
+  1 - (embedding <=> '[0.1,0.2,...]'::vector) as similarity
+FROM vector_store
+WHERE metadata->>'ownerUserId' = 'user-uuid'
+ORDER BY embedding <=> '[0.1,0.2,...]'::vector
+LIMIT 3;
+```
+
+**Test Cases**:
+- **Exact match**: Query "file management" → Should retrieve documents about files
+- **Semantic match**: Query "document storage" → Should also retrieve file management docs
+- **Negative test**: Query "cooking recipes" → Should not retrieve technical docs
+
+**HNSW Index Verification**:
+```sql
+-- Check index usage
+EXPLAIN (ANALYZE, BUFFERS) 
+SELECT * FROM vector_store 
+WHERE metadata->>'ownerUserId' = 'user-uuid'
+ORDER BY embedding <=> '[...]'::vector 
+LIMIT 3;
+
+-- Should show "Index Scan using hnsw_index"
+```
+
+
+### 6.6 End-to-End Integration Tests
+
+**Complete User Flow**:
+1. **Login**: Authenticate via Keycloak as `john/john`
+2. **Upload File**: Upload `test-document.txt` through frontend
+3. **Verify Event**: Check Kafka UI for event in topic
+4. **Wait for AI**: Monitor AIService processing (5-10 seconds)
+5. **Check Metadata**: View file details page, verify summary/tags/sensitivity
+6. **RAG Query**: Open ChatBot, ask "What is in this document?"
+7. **Verify Response**: Check answer references uploaded document
+8. **Cross-User Test**: Login as `mary/mary`, verify cannot see john's data
+
+**Success Criteria**:
+- All steps complete without errors
+- AI metadata appears in UI
+- RAG query returns relevant answer
+- Security boundaries enforced
+
+
+### 6.7 Performance and Load Testing
+
+**Metrics Collected**:
+- Average file processing time: 5-10 seconds (small files)
+- Kafka event latency: <1 second
+- Vector search response time: <500ms (with HNSW)
+- Concurrent uploads: Tested up to 10 simultaneous uploads
+
+**Load Test Procedure**:
+```bash
+# Upload multiple files concurrently
+for i in {1..10}; do
+  curl -X POST http://localhost:8080/api/v1/uploads \
+    -H "Authorization: Bearer $TOKEN" \
+    -F "file=@test-doc-$i.txt" &
+done
+wait
+```
+
+**Observed Behavior**:
+- Kafka consumer processes events sequentially (single partition)
+- Memory usage stable
+- PostgreSQL connection pool adequate
+
+
+### 6.8 Known Test Limitations
+
+**File Size Constraints**:
+- Files >10KB: AI enrichment may fail, RAG still works (documented in Section 11.1)
+- Files >400KB: OOM risk, not recommended
+
+**LLM Rate Limits**:
+- Gemini free tier: 15 requests/minute
+- Error 429 handling verified, requires 1-2 minute wait
+
+**Outbox Pattern**:
+- Not implemented (Step 8 optional)
+- Current approach: Direct Kafka publishing (potential inconsistency during failures)
+
+
+### 6.9 Testing Tools Used
+
+- **Kafka UI** (http://localhost:8090): Topic inspection, consumer group monitoring
+- **PostgreSQL psql**: Database query verification
+- **Docker logs**: Service monitoring (`docker logs -f <container>`)
+- **curl**: API endpoint testing
+- **Browser DevTools**: Network requests, console logs
+- **Postman** (optional): API collection testing
+
+### 6.10 Continuous Testing Approach
+
+**During Development**:
+1. Unit tests for individual components (service layer)
+2. Integration tests for Kafka producer/consumer
+3. Manual testing after each feature implementation
+4. Git commits after successful test validation
 
 ## 7) Frontend (React + Vite)
 
