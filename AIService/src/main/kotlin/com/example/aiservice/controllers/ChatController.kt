@@ -48,7 +48,7 @@ class ChatController(
         log.info("RAG Query - Found ${similarDocs.size} similar documents")
 
         if (similarDocs.isEmpty()) {
-            return ChatResponse("Non ho trovato informazioni pertinenti nei tuoi documenti per rispondere a questa domanda.")
+            return ChatResponse("I have not found any information, sorry!")
         }
 
         val context = similarDocs.joinToString("\n") { it.content }
