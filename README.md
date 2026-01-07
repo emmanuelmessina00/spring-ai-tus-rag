@@ -27,7 +27,7 @@ Index
   - [11.1 File Size Constraints for AI Enrichment](#111-file-size-constraints-for-ai-enrichment)
   - [11.2 System Resource Requirements](#112-system-resource-requirements)
   - [11.3 Gemini API Rate Limits](#113-gemini-api-rate-limits)
-- [12) Troubleshooting](#12-troubleshooting)
+
 
 Note: This lab builds upon Lab04's foundation and adds AI capabilities for document analysis, semantic search, and conversational interfaces.
 
@@ -1624,4 +1624,3 @@ fileId: 38c75e7e... (Lab05-full-text.txt, 22.7KB) → PENDING
 - Implement exponential backoff retry logic
 - Cache LLM responses when possible
 
-# 12) Troubleshooting
