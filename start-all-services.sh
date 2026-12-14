@@ -3,7 +3,7 @@
 # Script per avviare tutti i microservizi Lab05
 # Ogni servizio verrà avviato in background
 
-PROJECT_ROOT="/home/emmanuelmessina00/Scrivania/lab05-g09"
+PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$PROJECT_ROOT"
 
 echo "========================================="
